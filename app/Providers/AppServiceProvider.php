@@ -29,8 +29,12 @@ use App\Policies\StudentPackagePolicy;
 use App\Policies\StudentPolicy;
 use App\Policies\StudentProgressReportPolicy;
 use App\Policies\TutoringPackagePolicy;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -58,5 +62,20 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('access-tutor-area', fn (User $user): bool => $user->isTutor() && $user->isActive());
         Gate::define('access-parent-area', fn (User $user): bool => $user->isParent() && $user->isActive());
         Gate::define('manage-parent-account', fn (User $tutor, User $parent): bool => $tutor->canManageParent($parent));
+
+        // OWASP A07: Strong password policy defaults
+        Password::defaults(function () {
+            $rule = Password::min(8);
+
+            return app()->isProduction()
+                ? $rule->mixedCase()->numbers()
+                : $rule;
+        });
+
+        // OWASP A04 / A07: Rate limiters for sensitive endpoints
+        RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+        RateLimiter::for('webhooks', fn (Request $request) => Limit::perMinute(60)->by($request->ip()));
+        RateLimiter::for('pdf-export', fn (Request $request) => Limit::perMinute(15)->by((string) ($request->user()?->id ?: $request->ip())));
+        RateLimiter::for('downloads', fn (Request $request) => Limit::perMinute(30)->by((string) ($request->user()?->id ?: $request->ip())));
     }
 }

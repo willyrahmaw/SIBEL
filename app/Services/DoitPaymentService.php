@@ -112,7 +112,7 @@ class DoitPaymentService
 
         $reference = $invoice->invoice_number.'-'.strtoupper(Str::random(4));
         $idempotencyKey = 'doit-inv-'.$invoice->id.'-'.Str::uuid()->toString();
-        $baseUrl = rtrim((string) config('services.doit.base_url', 'https://pay.doit.id'), '/');
+        $baseUrl = $this->resolveSafeBaseUrl();
 
         $invoice->loadMissing(['parent:id,name,email,phone', 'student:id,name']);
 
@@ -336,7 +336,7 @@ class DoitPaymentService
             return $transaction;
         }
 
-        $baseUrl = rtrim((string) config('services.doit.base_url', 'https://pay.doit.id'), '/');
+        $baseUrl = $this->resolveSafeBaseUrl();
         $verifyOption = config('services.doit.verify_ssl', true)
             ? CaBundle::getSystemCaRootBundlePath()
             : false;
@@ -376,5 +376,40 @@ class DoitPaymentService
                 'reference' => $transaction->reference,
             ]),
         ]) ?? $transaction;
+    }
+
+    /**
+     * OWASP A10 (SSRF Guard): Ensures the configured Doit.id endpoint uses HTTPS
+     * and never targets loopback, link-local, or private network addresses.
+     */
+    private function resolveSafeBaseUrl(): string
+    {
+        $baseUrl = rtrim((string) config('services.doit.base_url', 'https://pay.doit.id'), '/');
+        $parsed = parse_url($baseUrl);
+        $scheme = strtolower((string) ($parsed['scheme'] ?? ''));
+        $host = strtolower((string) ($parsed['host'] ?? ''));
+
+        if ($scheme !== 'https' || $host === '') {
+            throw ValidationException::withMessages([
+                'gateway' => 'Konfigurasi endpoint payment gateway tidak valid (wajib HTTPS).',
+            ]);
+        }
+
+        if (in_array($host, ['localhost', '127.0.0.1', '::1', '0.0.0.0', 'metadata.google.internal'], true)) {
+            throw ValidationException::withMessages([
+                'gateway' => 'Endpoint payment gateway tidak diizinkan mengarah ke alamat internal.',
+            ]);
+        }
+
+        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
+            $isPublicIp = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+            if (! $isPublicIp) {
+                throw ValidationException::withMessages([
+                    'gateway' => 'Endpoint payment gateway tidak diizinkan mengarah ke IP privat/internal.',
+                ]);
+            }
+        }
+
+        return $baseUrl;
     }
 }

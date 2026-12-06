@@ -46,21 +46,22 @@ Route::get('/', function (Request $request) {
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/masuk', [LoginController::class, 'show'])->name('login');
-    Route::post('/masuk', [LoginController::class, 'store'])->name('login.store');
+    Route::post('/masuk', [LoginController::class, 'store'])->middleware('throttle:auth')->name('login.store');
 
     Route::get('/daftar-tutor', [TutorRegisterController::class, 'show'])->name('register.tutor');
-    Route::post('/daftar-tutor', [TutorRegisterController::class, 'store'])->name('register.tutor.store');
+    Route::post('/daftar-tutor', [TutorRegisterController::class, 'store'])->middleware('throttle:auth')->name('register.tutor.store');
 
     Route::get('/lupa-kata-sandi', [PasswordResetController::class, 'showRequestForm'])->name('password.request');
-    Route::post('/lupa-kata-sandi', [PasswordResetController::class, 'sendResetLink'])->name('password.email');
+    Route::post('/lupa-kata-sandi', [PasswordResetController::class, 'sendResetLink'])->middleware('throttle:auth')->name('password.email');
     Route::get('/reset-kata-sandi/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
-    Route::post('/reset-kata-sandi', [PasswordResetController::class, 'reset'])->name('password.update');
+    Route::post('/reset-kata-sandi', [PasswordResetController::class, 'reset'])->middleware('throttle:auth')->name('password.update');
 
     Route::get('/aktivasi-akun/{token}', [AccountActivationController::class, 'show'])->name('account.activate.show');
-    Route::post('/aktivasi-akun/{token}', [AccountActivationController::class, 'store'])->name('account.activate.store');
+    Route::post('/aktivasi-akun/{token}', [AccountActivationController::class, 'store'])->middleware('throttle:auth')->name('account.activate.store');
 });
 
 Route::post('/webhooks/doit', DoitWebhookController::class)
+    ->middleware('throttle:webhooks')
     ->name('webhooks.doit');
 
 Route::post('/keluar', [LoginController::class, 'destroy'])
@@ -68,22 +69,28 @@ Route::post('/keluar', [LoginController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware('auth')->group(function (): void {
-    Route::get('/lampiran/materi/{material}', [AttachmentDownloadController::class, 'material'])
-        ->name('attachments.materials.download');
-    Route::get('/lampiran/tugas/{assignment}', [AttachmentDownloadController::class, 'assignment'])
-        ->name('attachments.assignments.download');
-    Route::get('/lampiran/tugas/{assignment}/pengumpulan', [AttachmentDownloadController::class, 'assignmentSubmission'])
-        ->name('attachments.assignments.submission');
-    Route::get('/lampiran/konfirmasi-pembayaran/{confirmation}', [AttachmentDownloadController::class, 'paymentConfirmation'])
-        ->name('attachments.payment-confirmations.download');
-    Route::get('/lampiran/qris-tutor/{tutor}', [AttachmentDownloadController::class, 'tutorQris'])
-        ->name('attachments.tutor-qris.show');
+    Route::middleware('throttle:downloads')->group(function (): void {
+        Route::get('/lampiran/materi/{material}', [AttachmentDownloadController::class, 'material'])
+            ->name('attachments.materials.download');
+        Route::get('/lampiran/tugas/{assignment}', [AttachmentDownloadController::class, 'assignment'])
+            ->name('attachments.assignments.download');
+        Route::get('/lampiran/tugas/{assignment}/pengumpulan', [AttachmentDownloadController::class, 'assignmentSubmission'])
+            ->name('attachments.assignments.submission');
+        Route::get('/lampiran/konfirmasi-pembayaran/{confirmation}', [AttachmentDownloadController::class, 'paymentConfirmation'])
+            ->name('attachments.payment-confirmations.download');
+        Route::get('/lampiran/qris-tutor/{tutor}', [AttachmentDownloadController::class, 'tutorQris'])
+            ->name('attachments.tutor-qris.show');
+    });
+
     Route::get('/kuitansi/{receipt}', [ReceiptController::class, 'show'])
         ->name('receipts.show');
-    Route::get('/tagihan/{invoice}/pdf', [InvoicePdfController::class, 'download'])
-        ->name('invoices.pdf');
-    Route::get('/laporan-perkembangan/{report}/pdf', [ProgressReportPdfController::class, 'download'])
-        ->name('progress-reports.pdf');
+
+    Route::middleware('throttle:pdf-export')->group(function (): void {
+        Route::get('/tagihan/{invoice}/pdf', [InvoicePdfController::class, 'download'])
+            ->name('invoices.pdf');
+        Route::get('/laporan-perkembangan/{report}/pdf', [ProgressReportPdfController::class, 'download'])
+            ->name('progress-reports.pdf');
+    });
 });
 
 Route::middleware(['auth', 'role:tutor'])
@@ -102,7 +109,7 @@ Route::middleware(['auth', 'role:tutor'])
         Route::get('/paket-tarif', PackagesAndRates::class)->name('packages-rates');
         Route::get('/tagihan', TutorInvoicesAndPayments::class)->name('invoices');
         Route::get('/keuangan', TutorFinanceDashboard::class)->name('finance');
-        Route::get('/keuangan/pdf', [TutorFinancePdfController::class, 'download'])->name('finance.pdf');
+        Route::get('/keuangan/pdf', [TutorFinancePdfController::class, 'download'])->middleware('throttle:pdf-export')->name('finance.pdf');
         Route::get('/pesan', TutorMessagesIndex::class)->name('messages');
         Route::get('/profil', TutorProfileSettings::class)->name('profile');
     });
