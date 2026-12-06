@@ -103,9 +103,11 @@
    php artisan db:seed --class=BulkStudentSeeder --force
    ```
 
-6. **Build aset frontend & jalankan server lokal:**
+6. **Jalankan server lokal (aset CSS/JS hasil build sudah disertakan di `public/build/`):**
    ```bash
+   # Opsional — hanya perlu jika mengubah CSS/JS (hosting tanpa Node.js tidak perlu menjalankan ini)
    npm run build
+
    php artisan serve
    ```
    Akses aplikasi di `http://127.0.0.1:8000`.
